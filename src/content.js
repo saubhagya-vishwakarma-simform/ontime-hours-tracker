@@ -82,6 +82,7 @@
     let daysTillNow = 0, workingDays = 0, pastWorkingDays = 0, remainingDays = 0, leaveDays = 0, holidayCount = 0;
     const leaves = [];
 
+    let pastShort = 0; // unmet hours from earlier days
     for (let d = dayStart(range.start); d <= range.end; d.setDate(d.getDate() + 1)) {
       const k = iso(d);
       const hasEntry = entries.has(k);
@@ -94,6 +95,7 @@
         leaveDays++; leaves.push(k); continue;
       }
       const w = halves.has(k) ? 0.5 : 1;
+      if (isPast) pastShort += Math.max(0, w * perDay - (entries.get(k) || 0)); // overtime doesn't offset
       workingDays += w;
       if (d <= today) daysTillNow += w;
       if (isPast) pastWorkingDays += w;
@@ -126,12 +128,12 @@
     const perRemainingDay = remainingDays ? pending / remainingDays : 0;
     const onTrackLeft = Math.max(0, Math.max(0, perDay - balance) - todayWorked); // to stay on track overall
     const todayBase = dayTarget(todayKey, today);
-    const todayLeft = Math.max(0, todayBase - todayWorked); // fixed per-day base, overtime doesn't reduce it
+    const todayLeft = Math.max(0, todayBase - todayWorked) + pastShort; // today's base + carried-over shortfall, overtime doesn't reduce it
     const todayPct = todayBase ? Math.min(100, (todayWorked / todayBase) * 100) : 0;
 
     return {
       daysTillNow, dueNow, pendingNow, workingDays, leaveDays, leaves, holidayCount, remainingDays, required, worked,
-      pending, progress, workedTillToday, balance, perRemainingDay, todayWorked, todayLeft, onTrackLeft, todayBase, todayPct, overtime,
+      pending, progress, workedTillToday, balance, perRemainingDay, todayWorked, todayLeft, onTrackLeft, todayBase, todayPct, overtime, pastShort,
       todayIsWorking: settings.workDays.includes(today.getDay()) && !holidays.has(todayKey) &&
         today >= dayStart(range.start) && today <= range.end
     };
@@ -163,8 +165,8 @@
       </div>
       <div class="oht-grid">
         ${card("", "📆", "Total days", `${r.daysTillNow} of ${r.workingDays}`, `${r.remainingDays} remaining`)}
-        ${card("", "🎯", "Hours to complete", fmt(r.dueNow), `${r.daysTillNow} days × ${settings.hoursPerDay}h`)}
-        ${card(r.todayLeft ? "oht-warn" : "oht-good", "⏳", "Pending hours", fmt(r.todayLeft), r.todayBase ? `today · ${fmt(r.todayWorked)} of ${fmt(r.todayBase)} done` : "not a working day")}
+        ${card("", "🎯", "Completed hours", fmt(r.workedTillToday), `of ${fmt(r.dueNow)} due till today`)}
+        ${card(r.todayLeft ? "oht-warn" : "oht-good", "⏳", "Pending hours", fmt(r.todayLeft), r.pastShort ? `incl. ${fmt(r.pastShort)} from earlier days` : r.todayBase ? `today · ${fmt(r.todayWorked)} of ${fmt(r.todayBase)} done` : "not a working day")}
         ${card("oht-today", "☀️", "Today", fmt(r.todayWorked),
           r.todayIsWorking ? (r.onTrackLeft ? `${fmt(r.onTrackLeft)} left to stay on track` : "on track ✓") : "not a working day")}
         ${card("oht-total", "🏁", "Total hours to complete", fmt(r.required), `${r.workingDays} days × ${settings.hoursPerDay}h`)}
